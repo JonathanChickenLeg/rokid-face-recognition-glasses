@@ -12,93 +12,20 @@ export default {
     showDetails: true,
 
     autoText: "OFF",
-    detailsText: "ON",
-
-    selectedIndex: 0,
-
-    autoRowClass: "setting-row selected",
-    detailsRowClass: "setting-row",
-    backRowClass: "back-container"
+    detailsText: "ON"
   },
 
   onLoad() {
-    const settings = wx.getStorageSync("nameAssistantSettings");
+    const saved = wx.getStorageSync("nameAssistantSettings");
 
-    if (settings) {
+    if (saved) {
       this.setData({
-        autoRecognition: settings.autoRecognition === true,
-        showDetails: settings.showDetails !== false,
+        autoRecognition: saved.autoRecognition === true,
+        showDetails: saved.showDetails !== false,
 
-        autoText: settings.autoRecognition ? "ON" : "OFF",
-        detailsText: settings.showDetails ? "ON" : "OFF"
+        autoText: saved.autoRecognition ? "ON" : "OFF",
+        detailsText: saved.showDetails !== false ? "ON" : "OFF"
       });
-    }
-  },
-
-  onKeyUp(event) {
-    console.log("Temple event:", event.code);
-
-    switch (event.code) {
-      case "ArrowDown":
-        event.preventDefault();
-        this.selectNext();
-        break;
-
-      case "ArrowUp":
-        event.preventDefault();
-        this.selectPrevious();
-        break;
-
-      case "Enter":
-        event.preventDefault();
-        this.activateSelected();
-        break;
-
-      case "GlobalHook":
-        // Ignore general temple touch events
-        break;
-
-      default:
-        break;
-    }
-  },
-
-  selectNext() {
-    const next = (this.data.selectedIndex + 1) % 3;
-    this.selectSetting(next);
-  },
-
-  selectPrevious() {
-    const previous =
-      (this.data.selectedIndex + 2) % 3;
-    this.selectSetting(previous);
-  },
-
-  selectSetting(index) {
-    this.setData({
-      selectedIndex: index,
-
-      autoRowClass: index === 0
-        ? "setting-row selected"
-        : "setting-row",
-
-      detailsRowClass: index === 1
-        ? "setting-row selected"
-        : "setting-row",
-
-      backRowClass: index === 2
-        ? "back-container selected"
-        : "back-container"
-    });
-  },
-
-  activateSelected() {
-    if (this.data.selectedIndex === 0) {
-      this.toggleAuto();
-    } else if (this.data.selectedIndex === 1) {
-      this.toggleDetails();
-    } else {
-      this.goBack();
     }
   },
 
@@ -131,16 +58,6 @@ export default {
     this.saveSettings();
   },
 
-  tapAuto() {
-    this.selectSetting(0);
-    this.toggleAuto();
-  },
-
-  tapDetails() {
-    this.selectSetting(1);
-    this.toggleDetails();
-  },
-
   goBack() {
     wx.navigateBack({ delta: 1 });
   }
@@ -159,7 +76,7 @@ export default {
       <view class="divider"></view>
 
       <!-- Auto Recognition -->
-      <view class="{{autoRowClass}}">
+      <view class="setting-row" bindtap="toggleAuto">
         <view class="setting-info">
           <text class="setting-title">Auto Recognition</text>
           <text class="description">Start automatically</text>
@@ -173,7 +90,7 @@ export default {
       <view class="divider"></view>
 
       <!-- Show Details -->
-      <view class="{{detailsRowClass}}">
+      <view class="setting-row" bindtap="toggleDetails">
         <view class="setting-info">
           <text class="setting-title">Show Details</text>
           <text class="description">Display person information</text>
@@ -187,8 +104,8 @@ export default {
       <view class="divider"></view>
 
       <!-- Back Button -->
-      <view class="{{backRowClass}}">
-        <text class="back-text">Back</text>
+      <view class="back-container">
+        <text class="back-text">Double Tap to Exit</text>
       </view>
 
     </view>
@@ -244,15 +161,8 @@ export default {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-
-    padding: 6px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-  }
-
-  .selected {
-    border: 1px solid #40ff5e;
-    background-color: #102816;
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
 
   .setting-info {
@@ -288,15 +198,10 @@ export default {
 
   .back-container {
     margin-top: 12px;
-    border: 1px solid #245c2e;
+    border: 1px solid #40ff5e;
     border-radius: 6px;
     padding: 8px;
     align-items: center;
-  }
-
-  .back-container.selected {
-    border: 1px solid #40ff5e;
-    background-color: #102816;
   }
 
   .back-text {
