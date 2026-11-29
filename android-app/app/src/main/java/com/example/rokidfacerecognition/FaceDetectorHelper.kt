@@ -2,8 +2,10 @@ package com.example.rokidfacerecognition
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PointF
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
@@ -20,6 +22,14 @@ class FaceDetectorHelper {
                 FaceDetectorOptions.LANDMARK_MODE_ALL
             )
             .build()
+    )
+
+    private val targetPoints = listOf(
+        PointF(38.2946f, 51.6963f),
+        PointF(73.5318f, 51.5014f),
+        PointF(56.0252f, 71.7366f),
+        PointF(41.5493f, 92.3655f),
+        PointF(70.7299f, 92.2041f)
     )
 
     fun detectFace(
@@ -39,60 +49,117 @@ class FaceDetectorHelper {
 
                 val face = faces[0]
 
-                val leftEye = face.getLandmark(
-                    FaceLandmark.LEFT_EYE
-                )?.position
+                val requiredLandmarks = listOf(
+                    FaceLandmark.LEFT_EYE,
+                    FaceLandmark.RIGHT_EYE,
+                    FaceLandmark.NOSE_BASE,
+                    FaceLandmark.MOUTH_LEFT,
+                    FaceLandmark.MOUTH_RIGHT
+                )
 
-                val rightEye = face.getLandmark(
-                    FaceLandmark.RIGHT_EYE
-                )?.position
+                val points = requiredLandmarks.map {
+                    face.getLandmark(it)?.position
+                }
 
-                if (leftEye == null || rightEye == null) {
-                    onError(Exception("Could not detect both eyes"))
+                if (points.any { it == null }) {
+                    onError(Exception("Missing facial landmarks"))
                     return@addOnSuccessListener
                 }
 
-                // Order eye points from image-left to image-right
-                val eyes = listOf(leftEye, rightEye)
+                // Sort eyes and mouth corners by image X position
+                val eyes = listOf(points[0]!!, points[1]!!)
                     .sortedBy { it.x }
 
-                val source = floatArrayOf(
-                    eyes[0].x, eyes[0].y,
-                    eyes[1].x, eyes[1].y
+                val mouth = listOf(points[3]!!, points[4]!!)
+                    .sortedBy { it.x }
+
+                val sourcePoints = listOf(
+                    eyes[0],
+                    eyes[1],
+                    points[2]!!,
+                    mouth[0],
+                    mouth[1]
                 )
 
-                // Target eye positions in a 112x112 image
-                val destination = floatArrayOf(
-                    38.3f, 51.7f,
-                    73.5f, 51.7f
-                )
+                try {
+                    val matrix = createAlignmentMatrix(
+                        sourcePoints,
+                        targetPoints
+                    )
 
-                val matrix = Matrix()
+                    val alignedFace = Bitmap.createBitmap(
+                        112, 112, Bitmap.Config.ARGB_8888
+                    )
 
-                val valid = matrix.setPolyToPoly(
-                    source, 0,
-                    destination, 0,
-                    2
-                )
+                    val canvas = Canvas(alignedFace)
+                    canvas.drawColor(Color.BLACK)
 
-                if (!valid) {
-                    onError(Exception("Face alignment failed"))
-                    return@addOnSuccessListener
+                    canvas.drawBitmap(
+                        bitmap,
+                        matrix,
+                        Paint(Paint.FILTER_BITMAP_FLAG)
+                    )
+
+                    onResult(alignedFace, faces.size)
+
+                } catch (error: Exception) {
+                    onError(error)
                 }
-
-                val alignedFace = Bitmap.createBitmap(
-                    112, 112, Bitmap.Config.ARGB_8888
-                )
-
-                Canvas(alignedFace).drawBitmap(
-                    bitmap,
-                    matrix,
-                    Paint(Paint.FILTER_BITMAP_FLAG)
-                )
-
-                onResult(alignedFace, faces.size)
             }
             .addOnFailureListener { onError(it) }
+    }
+
+    private fun createAlignmentMatrix(
+        source: List<PointF>,
+        target: List<PointF>
+    ): Matrix {
+
+        require(source.size == 5 && target.size == 5)
+
+        val count = source.size
+
+        val sourceX = source.map { it.x.toDouble() }.average()
+        val sourceY = source.map { it.y.toDouble() }.average()
+
+        val targetX = target.map { it.x.toDouble() }.average()
+        val targetY = target.map { it.y.toDouble() }.average()
+
+        var numeratorA = 0.0
+        var numeratorB = 0.0
+        var denominator = 0.0
+
+        for (i in 0 until count) {
+            val x = source[i].x - sourceX
+            val y = source[i].y - sourceY
+
+            val u = target[i].x - targetX
+            val v = target[i].y - targetY
+
+            numeratorA += x * u + y * v
+            numeratorB += x * v - y * u
+
+            denominator += x * x + y * y
+        }
+
+        require(denominator > 0.0) {
+            "Invalid landmark positions"
+        }
+
+        val a = numeratorA / denominator
+        val b = numeratorB / denominator
+
+        val tx = targetX - a * sourceX + b * sourceY
+        val ty = targetY - b * sourceX - a * sourceY
+
+        return Matrix().apply {
+            setValues(
+                floatArrayOf(
+                    a.toFloat(), (-b).toFloat(), tx.toFloat(),
+                    b.toFloat(), a.toFloat(), ty.toFloat(),
+                    0f, 0f, 1f
+                )
+            )
+        }
     }
 
     fun close() {
