@@ -52,14 +52,31 @@
       }
     },
 
-    onHide() {
-      this.stopAnimation();
-    },
+     stopRecognition() {
+    if (this.navigating) return;
 
-    onUnload() {
-      this.stopAnimation();
-    }
-  };
+    this.navigating = true;
+    this.stopAnimation();
+
+    wx.redirectTo({
+      url: "/pages/capturing/processing",
+
+      fail: (error) => {
+        this.navigating = false;
+        this.startAnimation();
+        console.error("Navigation failed:", error);
+      }
+    });
+  },
+
+  onHide() {
+    this.stopAnimation();
+  },
+
+  onUnload() {
+    this.stopAnimation();
+  }
+};
 </script>
 
 <page>

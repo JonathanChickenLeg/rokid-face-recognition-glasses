@@ -1,3 +1,4 @@
+
 <script type="application/json" def>
 {
   "navigationBarTitleText": "Settings",
@@ -12,28 +13,108 @@ export default {
     showDetails: true,
 
     autoText: "OFF",
-    detailsText: "ON"
+    detailsText: "ON",
+
+    selectedIndex: 0,
+
+    autoRowClass: "setting-row selected",
+    detailsRowClass: "setting-row",
+    backRowClass: "back-container"
   },
 
   onLoad() {
-    const saved = wx.getStorageSync("nameAssistantSettings");
+    const app = getApp();
+    const settings = app.globalData.settings;
 
-    if (saved) {
-      this.setData({
-        autoRecognition: saved.autoRecognition === true,
-        showDetails: saved.showDetails !== false,
+    const auto = settings.autoRecognition;
+    const details = settings.showDetails;
 
-        autoText: saved.autoRecognition ? "ON" : "OFF",
-        detailsText: saved.showDetails !== false ? "ON" : "OFF"
-      });
+    this.setData({
+      autoRecognition: auto,
+      showDetails: details,
+
+      autoText: auto ? "ON" : "OFF",
+      detailsText: details ? "ON" : "OFF"
+    });
+
+    console.log("Settings loaded:", settings);
+  },
+
+  onKeyUp(event) {
+    console.log("Temple event:", event.code);
+
+    switch (event.code) {
+      case "ArrowDown":
+        event.preventDefault();
+        this.selectNext();
+        break;
+
+      case "ArrowUp":
+        event.preventDefault();
+        this.selectPrevious();
+        break;
+
+      case "Enter":
+        event.preventDefault();
+        this.activateSelected();
+        break;
+
+      case "GlobalHook":
+        // Ignore general temple touch events
+        break;
+
+      default:
+        break;
     }
   },
 
-  saveSettings() {
-    wx.setStorageSync("nameAssistantSettings", {
-      autoRecognition: this.data.autoRecognition,
-      showDetails: this.data.showDetails
+  selectNext() {
+    const next = (this.data.selectedIndex + 1) % 3;
+    this.selectSetting(next);
+  },
+
+  selectPrevious() {
+    const previous = (this.data.selectedIndex + 2) % 3;
+    this.selectSetting(previous);
+  },
+
+  selectSetting(index) {
+    this.setData({
+      selectedIndex: index,
+
+      autoRowClass: index === 0
+        ? "setting-row selected"
+        : "setting-row",
+
+      detailsRowClass: index === 1
+        ? "setting-row selected"
+        : "setting-row",
+
+      backRowClass: index === 2
+        ? "back-container selected"
+        : "back-container"
     });
+  },
+
+  activateSelected() {
+    if (this.data.selectedIndex === 0) {
+      this.toggleAuto();
+    } else if (this.data.selectedIndex === 1) {
+      this.toggleDetails();
+    } else {
+      this.goBack();
+    }
+  },
+
+  saveSettings(auto, details) {
+    const app = getApp();
+
+    app.globalData.settings = {
+      autoRecognition: auto,
+      showDetails: details
+    };
+
+    console.log("Settings saved:", app.globalData.settings);
   },
 
   toggleAuto() {
@@ -44,7 +125,7 @@ export default {
       autoText: value ? "ON" : "OFF"
     });
 
-    this.saveSettings();
+    this.saveSettings(value, this.data.showDetails);
   },
 
   toggleDetails() {
@@ -55,7 +136,17 @@ export default {
       detailsText: value ? "ON" : "OFF"
     });
 
-    this.saveSettings();
+    this.saveSettings(this.data.autoRecognition, value);
+  },
+
+  tapAuto() {
+    this.selectSetting(0);
+    this.toggleAuto();
+  },
+
+  tapDetails() {
+    this.selectSetting(1);
+    this.toggleDetails();
   },
 
   goBack() {
@@ -67,21 +158,18 @@ export default {
 <page>
   <view class="container">
     <view class="content">
-
-      <!-- Header -->
       <view class="title-row">
         <text class="title">Settings</text>
         <text class="text">Swipe left or right to navigate</text>
       </view>
+
       <view class="divider"></view>
 
-      <!-- Auto Recognition -->
-      <view class="setting-row" bindtap="toggleAuto">
+      <view class="{{autoRowClass}}">
         <view class="setting-info">
           <text class="setting-title">Auto Recognition</text>
           <text class="description">Start automatically</text>
         </view>
-
         <view class="toggle-btn">
           <text class="toggle-text">{{autoText}}</text>
         </view>
@@ -89,13 +177,11 @@ export default {
 
       <view class="divider"></view>
 
-      <!-- Show Details -->
-      <view class="setting-row" bindtap="toggleDetails">
+      <view class="{{detailsRowClass}}">
         <view class="setting-info">
           <text class="setting-title">Show Details</text>
           <text class="description">Display person information</text>
         </view>
-
         <view class="toggle-btn">
           <text class="toggle-text">{{detailsText}}</text>
         </view>
@@ -103,11 +189,9 @@ export default {
 
       <view class="divider"></view>
 
-      <!-- Back Button -->
-      <view class="back-container">
-        <text class="back-text">Double Tap to Exit</text>
+      <view class="{{backRowClass}}">
+        <text class="back-text">Back</text>
       </view>
-
     </view>
   </view>
 </page>
@@ -142,7 +226,7 @@ export default {
     font-size: 20px;
     margin-bottom: 10px;
   }
-  
+
   .text {
     font-size: 10px;
     font-weight: bold;
@@ -161,8 +245,14 @@ export default {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding-top: 6px;
-    padding-bottom: 6px;
+    padding: 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+  }
+
+  .selected {
+    border: 1px solid #40ff5e;
+    background-color: #102816;
   }
 
   .setting-info {
@@ -198,10 +288,15 @@ export default {
 
   .back-container {
     margin-top: 12px;
-    border: 1px solid #40ff5e;
+    border: 1px solid #245c2e;
     border-radius: 6px;
     padding: 8px;
     align-items: center;
+  }
+
+  .back-container.selected {
+    border: 1px solid #40ff5e;
+    background-color: #102816;
   }
 
   .back-text {
