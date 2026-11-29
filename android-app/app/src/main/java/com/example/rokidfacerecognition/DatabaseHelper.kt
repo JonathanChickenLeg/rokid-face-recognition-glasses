@@ -73,4 +73,35 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
             return cursor.getInt(0)
         }
     }
+
+    fun getAllPersons(): List<RegisteredPerson> {
+        val persons = mutableListOf<RegisteredPerson>()
+
+        readableDatabase.rawQuery(
+            "SELECT person_id, name, details, embedding FROM persons",
+            null
+        ).use { cursor ->
+
+            while (cursor.moveToNext()) {
+                val embeddingJson = JSONArray(
+                    cursor.getString(3)
+                )
+
+                val embedding = FloatArray(embeddingJson.length()) {
+                        index -> embeddingJson.getDouble(index).toFloat()
+                }
+
+                persons.add(
+                    RegisteredPerson(
+                        id = cursor.getLong(0),
+                        name = cursor.getString(1),
+                        details = cursor.getString(2) ?: "",
+                        embedding = embedding
+                    )
+                )
+            }
+        }
+
+        return persons
+    }
 }

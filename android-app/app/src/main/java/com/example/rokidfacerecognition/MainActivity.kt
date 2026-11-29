@@ -21,11 +21,13 @@ class MainActivity : ComponentActivity() {
 
     private var currentEmbedding: FloatArray? = null
 
+    private var recognitionMode = false
     private val imagePicker = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
 
         if (uri == null) return@registerForActivityResult
+        val shouldRecognise = recognitionMode
 
         currentEmbedding = null
         saveButton.isEnabled = false
@@ -67,14 +69,54 @@ class MainActivity : ComponentActivity() {
                                     "Embedding size: ${embedding.size}"
                                 )
 
-                                runOnUiThread {
-                                    currentEmbedding = embedding
-                                    saveButton.isEnabled = true
-                                    resultText.text =
-                                        "Embedding generated!\n" +
-                                                "Values: ${embedding.size}"
-                                }
+                                if (shouldRecognise) {
 
+                                    val persons = database.getAllPersons()
+
+                                    val closest = FaceMatcher.findClosest(
+                                        embedding,
+                                        persons
+                                    )
+
+                                    // Experimental threshold only.
+                                    // Must be calibrated before real-world use.
+                                    val threshold = 0.55f
+
+                                    val result = when {
+                                        persons.isEmpty() ->
+                                            "No registered persons found."
+
+                                        closest == null ->
+                                            "No compatible embeddings found."
+
+                                        closest.similarity < threshold ->
+                                            "Unknown person\n" +
+                                                    "Highest similarity: %.3f".format(
+                                                        closest.similarity
+                                                    )
+
+                                        else ->
+                                            "Possible match (unverified)\n" +
+                                                    "Name: ${closest.person.name}\n" +
+                                                    "Details: ${closest.person.details}\n" +
+                                                    "Similarity: %.3f".format(
+                                                        closest.similarity
+                                                    )
+                                    }
+
+                                    runOnUiThread {
+                                        resultText.text = result
+                                    }
+
+                                } else {
+
+                                    runOnUiThread {
+                                        currentEmbedding = embedding
+                                        saveButton.isEnabled = true
+                                        resultText.text =
+                                            "Embedding generated!\n" + "Values: ${embedding.size}"
+                                    }
+                                }
                             } catch (error: Exception) {
                                 Log.e(
                                     "FaceRecognition",
@@ -113,6 +155,13 @@ class MainActivity : ComponentActivity() {
 
         findViewById<Button>(R.id.selectImageButton)
             .setOnClickListener {
+                recognitionMode = false
+                imagePicker.launch("image/*")
+            }
+
+        findViewById<Button>(R.id.recogniseButton)
+            .setOnClickListener {
+                recognitionMode = true
                 imagePicker.launch("image/*")
             }
 
